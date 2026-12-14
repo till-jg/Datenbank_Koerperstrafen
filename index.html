@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dossier 431 – Edition &amp; Entitäten</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; background: #fafafa; color: #1f2937; }
+    .bar { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; align-items: center; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; }
+    img { max-width: 100%; height: auto; border-radius: 4px; border: 1px solid #e5e7eb; }
+    .error { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 12px; border-radius: 6px; white-space: pre-wrap; }
+    @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h1>Dossier 431 – Webansicht</h1>
+  <div class="bar">
+    <label for="pageSelect">Seite wählen:</label>
+    <select id="pageSelect"></select>
+    <span id="statusText">Lade Datenbank...</span>
+  </div>
+  <div id="errorBox" class="error" style="display:none;"></div>
+  <div class="grid">
+    <div class="panel">
+      <h2>Scan</h2>
+      <div id="scanBox">Kein Scan geladen.</div>
+    </div>
+    <div class="panel">
+      <h2>Transkription &amp; Entitäten</h2>
+      <div id="transcriptBox">Keine Transkription geladen.</div>
+      <hr style="margin: 16px 0; border: none; border-top: 1px solid #e5e7eb;" />
+      <h3>Erkannte Entitäten</h3>
+      <div id="entitiesBox">–</div>
+    </div>
+  </div>
+
+  <script>
+    const DB_FILE = "./edition_431.db"; // An deinen exakten .db-Dateinamen anpassen
+    const SCAN_FOLDER = "./scans/";     // Ordner mit den Scan-Bildern
+
+    const pageSelect = document.getElementById("pageSelect");
+    const scanBox = document.getElementById("scanBox");
+    const transcriptBox = document.getElementById("transcriptBox");
+    const entitiesBox = document.getElementById("entitiesBox");
+    const statusText = document.getElementById("statusText");
+    const errorBox = document.getElementById("errorBox");
+
+    let db;
+
+    function showError(msg) {
+      errorBox.style.display = "block";
+      errorBox.textContent = msg;
+      statusText.textContent = "Fehler beim Laden";
+    }
+
+    function renderPage(pageId) {
+      try {
+        const pageRes = db.exec(
+          "SELECT id, scan_filename, transcript_html FROM pages WHERE id = ?",
+          [Number(pageId)]
+        );
+        if (!pageRes.length || !pageRes[0].values.length) {
+          scanBox.textContent = "Kein Eintrag gefunden.";
+          transcriptBox.textContent = "";
+          entitiesBox.textContent = "–";
+          return;
+        }
+
+        const [, scanFilename, transcriptHtml] = pageRes[0].values[0];
+        scanBox.innerHTML = scanFilename
+          ? `<img src="${SCAN_FOLDER}${encodeURIComponent(scanFilename)}" alt="${scanFilename}" />`
+          : "Kein Scan-Dateiname hinterlegt.";
+
+        transcriptBox.innerHTML = transcriptHtml || "<p>Keine Transkription vorhanden.</p>";
+
+        const entRes = db.exec(`
+          SELECT DISTINCT e.name, e.label
+          FROM mentions m
+          JOIN entities e ON m.entity_id = e.id
+          WHERE m.page_id = ?
+          ORDER BY e.label, e.name
+        `, [Number(pageId)]);
+
+        if (entRes.length && entRes[0].values.length) {
+          entitiesBox.innerHTML = "<ul>" + entRes[0].values
+            .map(([name, label]) => `<li><strong>${name}</strong> (${label})</li>`)
+            .join("") + "</ul>";
+        } else {
+          entitiesBox.textContent = "Keine Entitäten auf dieser Seite verknüpft.";
+        }
+      } catch (err) {
+        showError("SQL- oder Rendering-Fehler: " + err.message);
+      }
+    }
+
+    async function init() {
+      try {
+        const SQL = await initSqlJs({
+          locateFile: (file) => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+        });
+        const resp = await fetch(DB_FILE);
+        if (!resp.ok) {
+          throw new Error(`Konnte ${DB_FILE} nicht laden (HTTP ${resp.status}). Prüfe Dateinamen und Pfad.`);
+        }
+        const buf = await resp.arrayBuffer();
+        db = new SQL.Database(new Uint8Array(buf));
+
+        const pages = db.exec("SELECT id, page_number, scan_filename FROM pages ORDER BY id");
+        if (!pages.length || !pages[0].values.length) {
+          statusText.textContent = "Datenbank geladen, aber keine Seiten in 'pages' gefunden.";
+          return;
+        }
+
+        pageSelect.innerHTML = pages[0].values
+          .map(([id, num, scan]) => `<option value="${id}">Seite ${num ?? id} (${scan ?? "ohne Scan"})</option>`)
+          .join("");
+
+        pageSelect.addEventListener("change", (e) => renderPage(e.target.value));
+        statusText.textContent = `Datenbank bereit (${pages[0].values.length} Seiten)`;
+        renderPage(pages[0].values[0][0]);
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
