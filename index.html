@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sulgenbachschule Maerz 1901 – Edition &amp; Entitäten</title>
+  <title>Sulgenbachschule März 1901 – Edition &amp; Entitäten</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
   <style>
     body { font-family: system-ui, sans-serif; margin: 24px; background: #fafafa; color: #1f2937; }
@@ -12,11 +12,12 @@
     .panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; }
     img { max-width: 100%; height: auto; border-radius: 4px; border: 1px solid #e5e7eb; }
     .error { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 12px; border-radius: 6px; white-space: pre-wrap; }
+    .meta { color: #4b5563; font-size: 0.92rem; margin-bottom: 12px; }
     @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
-  <h1> – Webansicht</h1>
+  <h1>Sulgenbachschule März 1901 – Webansicht</h1>
   <div class="bar">
     <label for="pageSelect">Seite wählen:</label>
     <select id="pageSelect"></select>
@@ -29,19 +30,21 @@
       <div id="scanBox">Kein Scan geladen.</div>
     </div>
     <div class="panel">
-      <h2>Transkription &amp; Entitäten</h2>
+      <div id="docMeta" class="meta"></div>
+      <h2>Transkription</h2>
       <div id="transcriptBox">Keine Transkription geladen.</div>
       <hr style="margin: 16px 0; border: none; border-top: 1px solid #e5e7eb;" />
-      <h3>Erkannte Entitäten</h3>
+      <h3>Erkannte Entitäten (Datenbank)</h3>
       <div id="entitiesBox">–</div>
     </div>
   </div>
 
   <script>
-    const DB_FILE = "./Koerperstrafen.lab.db"; // An deinen exakten .db-Dateinamen anpassen
-    const SCAN_FOLDER = "./scans/";     // Ordner mit den Scan-Bildern
+    const DB_FILE = "./Koerperstrafe.lab.db"; // An deinen exakten .db-Dateinamen anpassen
+    const SCAN_FOLDER = "./scans/";
 
     const pageSelect = document.getElementById("pageSelect");
+    const docMeta = document.getElementById("docMeta");
     const scanBox = document.getElementById("scanBox");
     const transcriptBox = document.getElementById("transcriptBox");
     const entitiesBox = document.getElementById("entitiesBox");
@@ -56,41 +59,49 @@
       statusText.textContent = "Fehler beim Laden";
     }
 
+    function renderEntities() {
+      const entRes = db.exec(`
+        SELECT canonical_name, entity_type
+        FROM entities
+        ORDER BY entity_type, canonical_name
+      `);
+      if (entRes.length && entRes[0].values.length) {
+        entitiesBox.innerHTML = "<ul>" + entRes[0].values
+          .map(([name, type]) => `<li><strong>${name}</strong> (${type})</li>`)
+          .join("") + "</ul>";
+      } else {
+        entitiesBox.textContent = "Keine Entitäten in der Tabelle 'entities' gefunden.";
+      }
+    }
+
     function renderPage(pageId) {
       try {
-        const pageRes = db.exec(
-          "SELECT id, scan_filename, transcript_html FROM pages WHERE id = ?",
-          [Number(pageId)]
-        );
+        const pageRes = db.exec(`
+          SELECT p.page_id, p.doc_id, p.page_number, p.scan_filename, p.transcript_html,
+                 d.editorial_title, d.signature, d.date_display
+          FROM pages p
+          LEFT JOIN documents d ON p.doc_id = d.Doc_Id
+          WHERE p.page_id = ?
+        `, [Number(pageId)]);
+
         if (!pageRes.length || !pageRes[0].values.length) {
           scanBox.textContent = "Kein Eintrag gefunden.";
+          docMeta.textContent = "";
           transcriptBox.textContent = "";
-          entitiesBox.textContent = "–";
           return;
         }
 
-        const [, scanFilename, transcriptHtml] = pageRes[0].values[0];
+        const [, docId, pageNumber, scanFilename, transcriptHtml, title, signature, dateDisplay] = pageRes[0].values[0];
+
+        docMeta.textContent = title
+          ? `${title} (${signature ?? ""}, ${dateDisplay ?? ""}) – Dokument ${docId}, Seite ${pageNumber}`
+          : `Dokument ${docId}, Seite ${pageNumber}`;
+
         scanBox.innerHTML = scanFilename
           ? `<img src="${SCAN_FOLDER}${encodeURIComponent(scanFilename)}" alt="${scanFilename}" />`
           : "Kein Scan-Dateiname hinterlegt.";
 
         transcriptBox.innerHTML = transcriptHtml || "<p>Keine Transkription vorhanden.</p>";
-
-        const entRes = db.exec(`
-          SELECT DISTINCT e.name, e.label
-          FROM mentions m
-          JOIN entities e ON m.entity_id = e.id
-          WHERE m.page_id = ?
-          ORDER BY e.label, e.name
-        `, [Number(pageId)]);
-
-        if (entRes.length && entRes[0].values.length) {
-          entitiesBox.innerHTML = "<ul>" + entRes[0].values
-            .map(([name, label]) => `<li><strong>${name}</strong> (${label})</li>`)
-            .join("") + "</ul>";
-        } else {
-          entitiesBox.textContent = "Keine Entitäten auf dieser Seite verknüpft.";
-        }
       } catch (err) {
         showError("SQL- oder Rendering-Fehler: " + err.message);
       }
@@ -108,17 +119,28 @@
         const buf = await resp.arrayBuffer();
         db = new SQL.Database(new Uint8Array(buf));
 
-        const pages = db.exec("SELECT id, page_number, scan_filename FROM pages ORDER BY id");
+        const pages = db.exec(`
+          SELECT p.page_id, p.doc_id, p.page_number, p.scan_filename, d.editorial_title
+          FROM pages p
+          LEFT JOIN documents d ON p.doc_id = d.Doc_Id
+          ORDER BY d.sort_order, p.page_number, p.page_id
+        `);
+
         if (!pages.length || !pages[0].values.length) {
           statusText.textContent = "Datenbank geladen, aber keine Seiten in 'pages' gefunden.";
+          renderEntities();
           return;
         }
 
         pageSelect.innerHTML = pages[0].values
-          .map(([id, num, scan]) => `<option value="${id}">Seite ${num ?? id} (${scan ?? "ohne Scan"})</option>`)
+          .map(([pageId, docId, num, scan, title]) => {
+            const label = title ? `${title} – S. ${num}` : `${docId} – S. ${num}`;
+            return `<option value="${pageId}">${label} (${scan ?? "ohne Scan"})</option>`;
+          })
           .join("");
 
         pageSelect.addEventListener("change", (e) => renderPage(e.target.value));
+        renderEntities();
         statusText.textContent = `Datenbank bereit (${pages[0].values.length} Seiten)`;
         renderPage(pages[0].values[0][0]);
       } catch (err) {
