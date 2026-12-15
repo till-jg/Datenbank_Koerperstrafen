@@ -6,34 +6,75 @@
   <title>Sulgenbachschule März 1901 – Edition &amp; Entitäten</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
   <style>
-    body { font-family: system-ui, sans-serif; margin: 24px; background: #fafafa; color: #1f2937; }
-    .bar { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; align-items: center; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-    .panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; }
-    img { max-width: 100%; height: auto; border-radius: 4px; border: 1px solid #e5e7eb; }
-    .error { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 12px; border-radius: 6px; white-space: pre-wrap; }
-    .meta { color: #4b5563; font-size: 0.92rem; margin-bottom: 12px; }
-    @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 24px; background: #fafafa; color: #1f2937; line-height: 1.55; }
+    h1 { margin-bottom: 16px; }
+    .bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; align-items: center; background: #fff; padding: 12px 16px; border: 1px solid #e5e7eb; border-radius: 8px; }
+    select, button { font: inherit; padding: 6px 10px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; color: #1f2937; }
+    select { max-width: 100%; }
+    button { cursor: pointer; }
+    button:hover:not(:disabled) { background: #f3f4f6; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .toggle-label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.92rem; cursor: pointer; margin-left: auto; }
+    #statusText { font-size: 0.88rem; color: #6b7280; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+    .panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 18px; }
+    .panel h2 { margin-top: 0; font-size: 1.15rem; border-bottom: 1px solid #f3f4f6; padding-bottom: 8px; }
+    img { max-width: 100%; height: auto; border-radius: 4px; border: 1px solid #e5e7eb; display: block; }
+    .error { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 12px; border-radius: 6px; white-space: pre-wrap; margin-bottom: 16px; }
+    .meta { color: #374151; background: #f9fafb; border-left: 3px solid #2563eb; padding: 8px 12px; font-size: 0.92rem; margin-bottom: 14px; border-radius: 0 6px 6px 0; }
+    .meta strong { display: block; color: #111827; font-size: 0.98rem; }
+
+    /* Darstellung der Transkriptions-Elemente */
+    #transcriptBox { font-family: Georgia, "Times New Roman", serif; font-size: 1.02rem; line-height: 1.65; }
+    #transcriptBox .doc-number { font-weight: bold; margin-bottom: 6px; }
+    #transcriptBox .date-top { text-align: right; margin-bottom: 10px; }
+    #transcriptBox .recipient { margin-bottom: 12px; }
+    #transcriptBox .indent { display: inline-block; padding-left: 2em; }
+    #transcriptBox .signature-block { margin-top: 16px; display: flex; justify-content: flex-end; }
+    #transcriptBox .signature-right { text-align: left; }
+
+    /* Entitäten-Hervorhebung */
+    mark.entity-mark { background: #fef08a; color: #1f2937; padding: 0 3px; border-radius: 3px; border-bottom: 1px solid #eab308; }
+    .entity-badge { display: inline-block; font-size: 0.78rem; background: #f3f4f6; color: #4b5563; padding: 1px 6px; border-radius: 4px; margin-left: 4px; }
+    #entitiesBox ul { margin: 8px 0 0; padding-left: 20px; columns: 2; column-gap: 20px; }
+    #entitiesBox li { break-inside: avoid; margin-bottom: 4px; font-size: 0.92rem; }
+
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+      #entitiesBox ul { columns: 1; }
+      .toggle-label { margin-left: 0; }
+    }
   </style>
 </head>
 <body>
   <h1>Sulgenbachschule März 1901 – Webansicht</h1>
+
   <div class="bar">
-    <label for="pageSelect">Seite wählen:</label>
+    <button id="prevBtn" type="button" title="Vorherige Seite">← Zurück</button>
+    <label for="pageSelect">Dokument &amp; Seite:</label>
     <select id="pageSelect"></select>
+    <button id="nextBtn" type="button" title="Nächste Seite">Weiter →</button>
+
+    <label class="toggle-label">
+      <input type="checkbox" id="highlightToggle" checked />
+      Entitäten im Text markieren
+    </label>
     <span id="statusText">Lade Datenbank...</span>
   </div>
+
   <div id="errorBox" class="error" style="display:none;"></div>
+
   <div class="grid">
     <div class="panel">
       <h2>Scan</h2>
       <div id="scanBox">Kein Scan geladen.</div>
     </div>
+
     <div class="panel">
       <div id="docMeta" class="meta"></div>
       <h2>Transkription</h2>
       <div id="transcriptBox">Keine Transkription geladen.</div>
-      <hr style="margin: 16px 0; border: none; border-top: 1px solid #e5e7eb;" />
+      <hr style="margin: 18px 0; border: none; border-top: 1px solid #e5e7eb;" />
       <h3>Erkannte Entitäten (Datenbank)</h3>
       <div id="entitiesBox">–</div>
     </div>
@@ -44,6 +85,9 @@
     const SCAN_FOLDER = "./Scans/";
 
     const pageSelect = document.getElementById("pageSelect");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const highlightToggle = document.getElementById("highlightToggle");
     const docMeta = document.getElementById("docMeta");
     const scanBox = document.getElementById("scanBox");
     const transcriptBox = document.getElementById("transcriptBox");
@@ -52,6 +96,8 @@
     const errorBox = document.getElementById("errorBox");
 
     let db;
+    let orderedPageIds = [];
+    let cachedEntities = [];
 
     function showError(msg) {
       errorBox.style.display = "block";
@@ -59,30 +105,107 @@
       statusText.textContent = "Fehler beim Laden";
     }
 
-    function renderEntities() {
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function escapeRegExp(str) {
+      return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    // Markiert bekannte Entitäten nur in Textknoten (beschädigt keine HTML-Tags)
+    function highlightEntitiesInContainer(container, entities) {
+      if (!entities.length) return;
+
+      const sorted = [...entities]
+        .filter((e) => e.name && e.name.trim().length >= 3)
+        .sort((a, b) => b.name.length - a.name.length);
+
+      if (!sorted.length) return;
+
+      const pattern = new RegExp(`(${sorted.map((e) => escapeRegExp(e.name.trim())).join("|")})`, "g");
+      const typeMap = new Map(sorted.map((e) => [e.name.trim(), e.type]));
+
+      const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null);
+      const textNodes = [];
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement && node.parentElement.closest("mark")) continue;
+        if (pattern.test(node.nodeValue)) {
+          pattern.lastIndex = 0;
+          textNodes.push(node);
+        }
+      }
+
+      for (const textNode of textNodes) {
+        const text = textNode.nodeValue;
+        const frag = document.createDocumentFragment();
+        let lastIndex = 0;
+        let match;
+        pattern.lastIndex = 0;
+
+        while ((match = pattern.exec(text)) !== null) {
+          if (match.index > lastIndex) {
+            frag.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+          }
+          const matchedText = match[0];
+          const mark = document.createElement("mark");
+          mark.className = "entity-mark";
+          mark.title = typeMap.get(matchedText) || "Entität";
+          mark.textContent = matchedText;
+          frag.appendChild(mark);
+          lastIndex = match.index + matchedText.length;
+        }
+
+        if (lastIndex < text.length) {
+          frag.appendChild(document.createTextNode(text.slice(lastIndex)));
+        }
+        textNode.parentNode.replaceChild(frag, textNode);
+      }
+    }
+
+    function loadAndRenderEntities() {
       const entRes = db.exec(`
         SELECT canonical_name, entity_type
         FROM entities
         ORDER BY entity_type, canonical_name
       `);
+
       if (entRes.length && entRes[0].values.length) {
-        entitiesBox.innerHTML = "<ul>" + entRes[0].values
-          .map(([name, type]) => `<li><strong>${name}</strong> (${type})</li>`)
+        cachedEntities = entRes[0].values.map(([name, type]) => ({ name, type }));
+        entitiesBox.innerHTML = "<ul>" + cachedEntities
+          .map(({ name, type }) => `<li><strong>${escapeHtml(name)}</strong><span class="entity-badge">${escapeHtml(type)}</span></li>`)
           .join("") + "</ul>";
       } else {
+        cachedEntities = [];
         entitiesBox.textContent = "Keine Entitäten in der Tabelle 'entities' gefunden.";
       }
     }
 
+    function updateNavButtons() {
+      const idx = orderedPageIds.indexOf(Number(pageSelect.value));
+      prevBtn.disabled = idx <= 0;
+      nextBtn.disabled = idx === -1 || idx >= orderedPageIds.length - 1;
+    }
+
     function renderPage(pageId) {
       try {
+        const numericId = Number(pageId);
+        pageSelect.value = String(numericId);
+        updateNavButtons();
+
         const pageRes = db.exec(`
           SELECT p.page_id, p.doc_id, p.page_number, p.scan_filename, p.transcript_html,
-                 d.editorial_title, d.signature, d.date_display
+                 d.editorial_title, d.signature, d.date_display, d.sort_order,
+                 (SELECT COUNT(*) FROM pages p2 WHERE p2.doc_id = p.doc_id) AS total_doc_pages
           FROM pages p
           LEFT JOIN documents d ON p.doc_id = d.Doc_Id
           WHERE p.page_id = ?
-        `, [Number(pageId)]);
+        `, [numericId]);
 
         if (!pageRes.length || !pageRes[0].values.length) {
           scanBox.textContent = "Kein Eintrag gefunden.";
@@ -91,17 +214,27 @@
           return;
         }
 
-        const [, docId, pageNumber, scanFilename, transcriptHtml, title, signature, dateDisplay] = pageRes[0].values[0];
+        const [, docId, pageNumber, scanFilename, transcriptHtml, title, signature, dateDisplay, sortOrder, totalDocPages] = pageRes[0].values[0];
 
-        docMeta.textContent = title
-          ? `${title} (${signature ?? ""}, ${dateDisplay ?? ""}) – Dokument ${docId}, Seite ${pageNumber}`
-          : `Dokument ${docId}, Seite ${pageNumber}`;
+        const detailParts = [
+          signature ? `Signatur: ${escapeHtml(signature)}` : "",
+          dateDisplay ? `Datum: ${escapeHtml(dateDisplay)}` : "",
+          `Seite ${pageNumber} von ${totalDocPages || 1}`
+        ].filter(Boolean);
+
+        docMeta.innerHTML = title
+          ? `<strong>${sortOrder ? `${sortOrder}. ` : ""}${escapeHtml(title)}</strong>${detailParts.join(" · ")}`
+          : `<strong>Dokument ${escapeHtml(docId)}</strong>${detailParts.join(" · ")}`;
 
         scanBox.innerHTML = scanFilename
-          ? `<img src="${SCAN_FOLDER}${encodeURIComponent(scanFilename)}" alt="${scanFilename}" />`
+          ? `<img src="${SCAN_FOLDER}${encodeURIComponent(scanFilename)}" alt="${escapeHtml(scanFilename)}" />`
           : "Kein Scan-Dateiname hinterlegt.";
 
         transcriptBox.innerHTML = transcriptHtml || "<p>Keine Transkription vorhanden.</p>";
+
+        if (highlightToggle.checked && transcriptHtml) {
+          highlightEntitiesInContainer(transcriptBox, cachedEntities);
+        }
       } catch (err) {
         showError("SQL- oder Rendering-Fehler: " + err.message);
       }
@@ -120,29 +253,55 @@
         db = new SQL.Database(new Uint8Array(buf));
 
         const pages = db.exec(`
-          SELECT p.page_id, p.doc_id, p.page_number, p.scan_filename, d.editorial_title
+          SELECT p.page_id, p.doc_id, p.page_number, p.scan_filename,
+                 d.editorial_title, d.sort_order
           FROM pages p
           LEFT JOIN documents d ON p.doc_id = d.Doc_Id
-          ORDER BY d.sort_order, p.page_number, p.page_id
+          ORDER BY d.sort_order ASC, p.page_number ASC, p.page_id ASC
         `);
 
         if (!pages.length || !pages[0].values.length) {
           statusText.textContent = "Datenbank geladen, aber keine Seiten in 'pages' gefunden.";
-          renderEntities();
+          loadAndRenderEntities();
           return;
         }
 
-        pageSelect.innerHTML = pages[0].values
-          .map(([pageId, docId, num, scan, title]) => {
-            const label = title ? `${title} – S. ${num}` : `${docId} – S. ${num}`;
-            return `<option value="${pageId}">${label} (${scan ?? "ohne Scan"})</option>`;
-          })
+        const rows = pages[0].values;
+        orderedPageIds = rows.map((r) => Number(r[0]));
+
+        // Dropdown nach Dokumenten gruppieren (<optgroup>)
+        const groups = new Map();
+        for (const [pageId, docId, num, scan, title, sortOrder] of rows) {
+          const groupKey = docId || "ohne_dok";
+          const groupLabel = title
+            ? `${sortOrder ? `${sortOrder}. ` : ""}${title}`
+            : docId;
+          if (!groups.has(groupKey)) {
+            groups.set(groupKey, { label: groupLabel, options: [] });
+          }
+          groups.get(groupKey).options.push(
+            `<option value="${pageId}">Seite ${num} (${escapeHtml(scan ?? "ohne Scan")})</option>`
+          );
+        }
+
+        pageSelect.innerHTML = Array.from(groups.values())
+          .map((g) => `<optgroup label="${escapeHtml(g.label)}">${g.options.join("")}</optgroup>`)
           .join("");
 
         pageSelect.addEventListener("change", (e) => renderPage(e.target.value));
-        renderEntities();
-        statusText.textContent = `Datenbank bereit (${pages[0].values.length} Seiten)`;
-        renderPage(pages[0].values[0][0]);
+        prevBtn.addEventListener("click", () => {
+          const idx = orderedPageIds.indexOf(Number(pageSelect.value));
+          if (idx > 0) renderPage(orderedPageIds[idx - 1]);
+        });
+        nextBtn.addEventListener("click", () => {
+          const idx = orderedPageIds.indexOf(Number(pageSelect.value));
+          if (idx >= 0 && idx < orderedPageIds.length - 1) renderPage(orderedPageIds[idx + 1]);
+        });
+        highlightToggle.addEventListener("change", () => renderPage(pageSelect.value));
+
+        loadAndRenderEntities();
+        statusText.textContent = `Datenbank bereit (${rows.length} Seiten in ${groups.size} Dokumenten)`;
+        renderPage(orderedPageIds[0]);
       } catch (err) {
         showError(err.message);
       }
